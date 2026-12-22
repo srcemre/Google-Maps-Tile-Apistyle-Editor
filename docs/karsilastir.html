@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Harita karoları · apistyle</title>
+<style>
+:root { color-scheme:light dark; --ink:light-dark(#192f35,#ebf4f5); --sub:light-dark(#49626a,#adc3c8); --line:light-dark(#d1dede,#384e54); --accent:light-dark(#005e5e,#88ded5); --soft:light-dark(#ecf4f2,#193334) }
+* { box-sizing:border-box }
+body { margin:0 auto; max-width:1110px; padding:clamp(16px,4vw,50px); color:var(--ink); font:16px/1.5 system-ui,sans-serif; background:light-dark(#fbfcfa,#101e22) }
+header,nav,footer,.rule { display:flex; gap:10px; align-items:center }
+header,footer { justify-content:space-between; flex-wrap:wrap; color:var(--sub); font-size:14px }
+header { padding-bottom:16px; border-bottom:1px solid var(--line) }
+h1 { margin:0; font-size:22px; letter-spacing:-.6px; color:var(--ink) }
+h2 { font-size:clamp(23px,2.3vw,31px); line-height:1.2; margin:8px 0 18px; letter-spacing:-.6px }
+nav { margin:24px 0 30px }
+select,button { font:inherit; border:1px solid var(--line); background:var(--soft); border-radius:9px; color:var(--ink); padding:10px 14px; cursor:pointer; min-height:46px }
+select { min-width:0; flex:1; text-overflow:ellipsis }
+button { font-weight:600; color:var(--accent) }
+button:hover { border-color:var(--accent) }
+main { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,532px); gap:clamp(20px,3vw,45px); align-items:start }
+section { min-width:0 }
+p { margin:0 0 16px }
+a { color:var(--accent); text-underline-offset:4px }
+small,figcaption,#location,footer { font-size:14px; color:var(--sub) }
+#group { text-transform:uppercase; letter-spacing:1.4px; font-weight:650; font-size:12px; color:var(--accent) }
+.rule { background:var(--soft); border-radius:8px; padding:12px; margin-bottom:18px; font-size:14px; overflow-wrap:anywhere; user-select:all }
+#count { font-weight:650; font-variant-numeric:tabular-nums }
+#images { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px }
+figure { margin:0; width:100%; max-width:256px }
+img { display:block; width:100%; aspect-ratio:1; height:auto; background:var(--soft); border-radius:6px }
+figcaption { display:flex; justify-content:space-between; margin-top:8px }
+#credit { margin:14px 0 0; text-align:right; font-size:13px }
+#notice { margin:8px 0 0; font-size:14px }
+footer { border-top:1px solid var(--line); margin-top:30px; padding-top:18px }
+@media(max-width:900px){ body { max-width:600px } main { grid-template-columns:1fr } nav { margin:18px 0 } }
+@media(max-width:480px){ #images { grid-template-columns:1fr; justify-items:center } nav { gap:6px } button,select { padding-inline:10px } }
+</style>
+<header><h1>Harita karoları · apistyle</h1><a href="apistyle-olcumler.csv" download>Ölçümleri indir (CSV)</a></header>
+<nav aria-label="Deney seçimi">
+  <button type="button" id="prev" aria-label="Önceki deney">←</button>
+  <select id="pick" aria-label="Deney"></select>
+  <button type="button" id="next" aria-label="Sonraki deney">→</button>
+</nav>
+<main>
+  <section aria-live="polite">
+    <div id="group"></div>
+    <h2 id="title"></h2>
+    <p id="note"></p>
+    <p id="location"></p>
+    <code class="rule" id="rule"></code>
+    <div id="count"></div>
+    <small>22 Aralık 2026 ölçümü · 256 × 256 piksel</small>
+  </section>
+  <section aria-label="Canlı karolar">
+    <div id="images"></div>
+    <p id="credit">Google Maps</p>
+    <p id="notice" role="status"></p>
+  </section>
+</main>
+<footer>Görüntüler Google’dan canlı yüklenir. Kaydedilen ölçümlerden farklı olabilir.<a href="apistyle-tr.md">Deney notları</a></footer>
+<script>
+// Grup, başlık, gözlem, katman, x, y, z, apistyle, değişen piksel, konum.
+const cases = {
+  "sf-0": ["Genel", "0 · Tüm öğeler", "Zemin, su, yollar ve etiketler birlikte renklendi. Bazı simge ayrıntıları kaldı.", "m", 2621, 6331, 14, "s.t:0|s.e:a|p.c:#ffff00ff", 64923, "San Francisco · Embarcadero"],
+  "sf-1": ["İdari", "1 · İdari öğeler", "Chinatown ve North Beach adları değişti. Bu karede 20 ile aynı sonuç çıktı.", "m", 2621, 6331, 14, "s.t:1|s.e:a|p.c:#ffff00ff", 3831, "San Francisco · Embarcadero"],
+  "eu-17": ["İdari", "17 · Ülke", "Fransa ve İsviçre adlarıyla birlikte sınır çizgileri de etkilendi.", "m", 16, 11, 5, "s.t:17|s.e:a|p.c:#ffff00ff", 9447, "Batı Avrupa"],
+  "state-18": ["İdari", "18 · Eyalet veya il", "Kansas, Oklahoma ve Missouri etiketleri ile kesikli sınırlar değişti.", "m", 7, 12, 5, "s.t:18|s.e:a|p.c:#ffff00ff", 8245, "ABD · Orta eyaletler"],
+  "eu-19": ["İdari", "19 · Yerleşim", "Lyon ve Milano gibi şehir adları ve konum noktaları değişti.", "m", 16, 11, 5, "s.t:19|s.e:a|p.c:#ffff00ff", 7832, "Batı Avrupa"],
+  "sf-20": ["İdari", "20 · Mahalle", "Chinatown etiketi değişti. Sokak adları kaldı.", "m", 2621, 6331, 14, "s.t:20|s.e:a|p.c:#ffff00ff", 3831, "San Francisco · Embarcadero"],
+  "homes-21": ["İdari", "21 · Parsel ve numara", "Parktaki 646 numarası değişti. Daha yakında bazı parsel çizgileri de etkilendi. Her bina numarası değişmedi.", "m", 83846, 202677, 19, "s.t:21|s.e:a|p.c:#ffff00ff", 266, "San Francisco · Helen Diller"],
+  "sf-5": ["Zemin", "5 · Genel zemin", "Şehir zemini ve iskeleler boyandı. Su ve yollar ayrıştı.", "m", 2621, 6331, 14, "s.t:5|s.e:a|p.c:#ffff00ff", 36917, "San Francisco · Embarcadero"],
+  "block-81": ["Zemin", "81 · Yapılı çevre", "Binalar ve aralarındaki zemin birlikte boyandı.", "m", 41925, 101337, 18, "s.t:81|s.e:a|p.c:#ffff00ff", 54256, "San Francisco · Guerrero Street"],
+  "block-1297": ["Zemin", "1297 · Bina şekilleri", "Binaların taban şekilleri boyandı. Avlular ve yollar seçilmedi.", "m", 41925, 101337, 18, "s.t:1297|s.e:a|p.c:#ffff00ff", 34681, "San Francisco · Guerrero Street"],
+  "block-1298": ["Zemin", "1298 · Yapılı alan zemini", "Binalar arasındaki boşluklar boyandı. Bina yüzeyleri ve yol gövdesi büyük ölçüde korundu.", "m", 41925, 101337, 18, "s.t:1298|s.e:a|p.c:#ffff00ff", 16588, "San Francisco · Guerrero Street"],
+  "alpsM-82": ["Zemin", "82 · Doğal alanlar", "Doğal örtü ve dağ yamaçlarındaki ton farkları birlikte değişti.", "m", 1069, 723, 11, "s.t:82|s.e:a|p.c:#ffff00ff", 63980, "İsviçre · Grindelwald"],
+  "alpsM-1313": ["Zemin", "1313 · Doğal arazi örtüsü", "Geniş alanlar renklendi. Yamaçların ton farkları görünür kaldı.", "m", 1069, 723, 11, "s.t:1313|s.e:a|p.c:#ffff00ff", 63001, "İsviçre · Grindelwald"],
+  "alpsM-1314": ["Zemin", "1314 · Rölyef ve yamaç gölgeleri", "Yamaç desenleri seçildi. Aynı yerde p katmanında etki görülmedi.", "m", 1069, 723, 11, "s.t:1314|s.e:a|p.c:#ffff00ff", 42283, "İsviçre · Grindelwald"],
+  "alpsM-83": ["Zemin", "83 · İşlevi belirsiz", "Editörde Landcover yazıyor. Renk ve gizleme denemelerinde etki görülmedi. Örtü için 1313 sonuç verdi.", "m", 1069, 723, 11, "s.t:83|s.e:a|p.c:#ffff00ff", 0, "İsviçre · Grindelwald"],
+  "alpsM-84": ["Zemin", "84 · İşlevi belirsiz", "Editörde Terrain yazıyor. Renk ve gizleme denemelerinde etki görülmedi. Rölyef için 1314 sonuç verdi.", "m", 1069, 723, 11, "s.t:84|s.e:a|p.c:#ffff00ff", 0, "İsviçre · Grindelwald"],
+  "sf-2": ["İlgi noktaları", "2 · İlgi noktaları", "Müze, simge yapılar ve park alanları aynı kurala yanıt verdi.", "m", 2621, 6331, 14, "s.t:2|s.e:a|p.c:#ffff00ff", 11281, "San Francisco · Embarcadero"],
+  "stadium-33": ["İlgi noktaları", "33 · İşletmeler", "Arsicault Bakery ve diğer işletme etiketleri değişti. Stadyum seçilmedi.", "m", 10487, 25330, 16, "s.t:33|s.e:a|p.c:#ffff00ff", 2671, "San Francisco · Oracle Park"],
+  "dc-34": ["İlgi noktaları", "34 · Kamu kurumları", "Kongre Kütüphanesi etiketi ve simgesi değişti. İki belediye binası örneğinde etki görülmedi.", "m", 9374, 12536, 15, "s.t:34|s.e:a|p.c:#ffff00ff", 6021, "Washington · Kongre Kütüphanesi"],
+  "school-35": ["İlgi noktaları", "35 · Eğitim kurumları", "Harvard Üniversitesi adı ve kampüs alanları değişti.", "m", 19821, 24236, 16, "s.t:35|s.e:a|p.c:#ffff00ff", 26301, "Cambridge · Harvard"],
+  "med-36": ["İlgi noktaları", "36 · Sağlık kuruluşları", "Hastane alanı ve H simgesi değişti.", "m", 19830, 24238, 16, "s.t:36|s.e:a|p.c:#ffff00ff", 14258, "Boston · Hastane bölgesi"],
+  "sf-37": ["İlgi noktaları", "37 · Turistik yerler", "Exploratorium adı ve simgesi değişti. Yakındaki Ferry Building aynı kaldı.", "m", 2621, 6331, 14, "s.t:37|s.e:a|p.c:#ffff00ff", 3391, "San Francisco · Embarcadero"],
+  "mosque-38": ["İlgi noktaları", "38 · İbadethaneler", "Süleymaniye Camii adı ve simgesi değişti.", "m", 38040, 24567, 16, "s.t:38|s.e:a|p.c:#ffff00ff", 5816, "İstanbul · Süleymaniye"],
+  "stadium-39": ["İlgi noktaları", "39 · Spor tesisleri", "Oracle Park stadyumunun adı, simgesi ve sahası değişti.", "m", 10487, 25330, 16, "s.t:39|s.e:a|p.c:#ffff00ff", 4654, "San Francisco · Oracle Park"],
+  "stadium-40": ["İlgi noktaları", "40 · Parklar", "China Basin Park ve kıyıdaki yeşil alanlar değişti. Adında Park geçen stadyum seçilmedi.", "m", 10487, 25330, 16, "s.t:40|s.e:a|p.c:#ffff00ff", 5343, "San Francisco · Oracle Park"],
+  "sf-3": ["Yollar", "3 · Tüm yollar", "Ana caddeler ve ara sokaklar birlikte boyandı.", "m", 2621, 6331, 14, "s.t:3|s.e:a|p.c:#ffff00ff", 23522, "San Francisco · Embarcadero"],
+  "la-49": ["Yollar", "49 · Karayolları", "I-10 ve 110 ile bazı bağlantı kolları değişti. San Francisco’daki US 101 kesimi de seçildi.", "m", 2809, 6542, 14, "s.t:49|s.e:a|p.c:#ffff00ff", 8166, "Los Angeles · I-10 ve 110"],
+  "la-785": ["Yollar", "785 · Kontrollü erişimli yollar", "Ana otoyol gövdesi seçildi. 49 ile değişen bazı bağlantı kolları ve US 101 şehir kesimi değişmedi.", "m", 2809, 6542, 14, "s.t:785|s.e:a|p.c:#ffff00ff", 7990, "Los Angeles · I-10 ve 110"],
+  "sf-50": ["Yollar", "50 · Ana caddeler", "Geniş ana güzergâhlar ve bazı cadde adları değişti.", "m", 2621, 6331, 14, "s.t:50|s.e:a|p.c:#ffff00ff", 18852, "San Francisco · Embarcadero"],
+  "sf-51": ["Yollar", "51 · Yerel yollar", "İnce sokak ağı seçildi. Ana caddeler ayrı kaldı.", "m", 2621, 6331, 14, "s.t:51|s.e:a|p.c:#ffff00ff", 11011, "San Francisco · Embarcadero"],
+  "istanbul-4": ["Ulaşım", "4 · Toplu taşıma", "Karaköy’de hat, istasyon ve iskele birlikte değişti.", "m", 38042, 24565, 16, "s.t:4|s.e:a|p.c:#ffff00ff", 5856, "İstanbul · Karaköy"],
+  "sf-65": ["Ulaşım", "65 · Ulaşım hatları", "Körfezdeki kesikli feribot rotaları ve şehir içi hat çizgileri değişti.", "m", 2621, 6331, 14, "s.t:65|s.e:a|p.c:#ffff00ff", 6961, "San Francisco · Embarcadero"],
+  "istanbul-66": ["Ulaşım", "66 · İstasyon ve duraklar", "Karaköy istasyon etiketi ile iskele simgesi birlikte değişti.", "m", 38042, 24565, 16, "s.t:66|s.e:a|p.c:#ffff00ff", 3656, "İstanbul · Karaköy"],
+  "tokyo-1057": ["Ulaşım", "1057 · Raylı sistem istasyonları", "Tokyo ve New York’ta istasyon adları ve simgeleri değişti. Karaköy’de aynı etki görülmedi.", "m", 29105, 12903, 15, "s.t:1057|s.e:a|p.c:#ffff00ff", 8873, "Tokyo İstasyonu"],
+  "bus-1058": ["Ulaşım", "1058 · Otobüs durakları", "Market Street çevresindeki otobüs simgeleri değişti. Raylı sistem simgesi kaldı.", "m", 20970, 50655, 17, "s.t:1058|s.e:a|p.c:#ffff00ff", 3413, "San Francisco · Market Street"],
+  "sfo-1059": ["Ulaşım", "1059 · Havalimanları", "Havalimanı zemini ve simgesi değişti. Aynı karede 1058 etkisizdi.", "m", 1311, 3170, 13, "s.t:1059|s.e:a|p.c:#ffff00ff", 16293, "San Francisco Havalimanı"],
+  "istanbul-1060": ["Ulaşım", "1060 · Vapur ve feribot iskeleleri", "Karaköy kıyısındaki vapur simgesi tek başına değişti.", "m", 38042, 24565, 16, "s.t:1060|s.e:a|p.c:#ffff00ff", 1229, "İstanbul · Karaköy"],
+  "istanbul-1061": ["Ulaşım", "1061 · İşlevi belirsiz", "Ek deneme. Karaköy örneğinde fark görülmedi.", "m", 38042, 24565, 16, "s.t:1061|s.e:a|p.c:#ffff00ff", 0, "İstanbul · Karaköy"],
+  "istanbul-1062": ["Ulaşım", "1062 · İşlevi belirsiz", "Ek deneme. Karaköy örneğinde fark görülmedi.", "m", 38042, 24565, 16, "s.t:1062|s.e:a|p.c:#ffff00ff", 0, "İstanbul · Karaköy"],
+  "sf-6": ["Genel", "6 · Su", "Körfez boyandı. İskeleler ve feribot çizgileri ayrı kaldı.", "m", 2621, 6331, 14, "s.t:6|s.e:a|p.c:#ffff00ff", 20483, "San Francisco · Embarcadero"],
+  "element-g.f": ["Elemanlar", "s.e:g.f", "Geometrinin iç dolgusu", "m", 2621, 6331, 14, "s.t:0|s.e:g.f|p.c:#ffff00ff", 63508, "San Francisco · Embarcadero"],
+  "element-g": ["Elemanlar", "s.e:g", "Geometri, yazılar ve simgeler korunuyor", "m", 2621, 6331, 14, "s.t:0|s.e:g|p.c:#ffff00ff", 63549, "San Francisco · Embarcadero"],
+  "element-g.s": ["Elemanlar", "s.e:g.s", "Özellikle yolların dış çizgileri", "m", 2621, 6331, 14, "s.t:0|s.e:g.s|p.c:#ffff00ff", 12584, "San Francisco · Embarcadero"],
+  "element-l.i": ["Elemanlar", "s.e:l.i", "Simgelerin renklendirilebilen bölümleri", "m", 2621, 6331, 14, "s.t:0|s.e:l.i|p.c:#ffff00ff", 3207, "San Francisco · Embarcadero"],
+  "element-l": ["Elemanlar", "s.e:l", "Metin ve simgeler", "m", 2621, 6331, 14, "s.t:0|s.e:l|p.c:#ffff00ff", 11948, "San Francisco · Embarcadero"],
+  "element-l.t.f": ["Elemanlar", "s.e:l.t.f", "Harflerin iç dolgusu", "m", 2621, 6331, 14, "s.t:0|s.e:l.t.f|p.c:#ffff00ff", 4961, "San Francisco · Embarcadero"],
+  "element-l.t": ["Elemanlar", "s.e:l.t", "Yazı ve çevresi", "m", 2621, 6331, 14, "s.t:0|s.e:l.t|p.c:#ffff00ff", 10266, "San Francisco · Embarcadero"],
+  "element-l.t.s": ["Elemanlar", "s.e:l.t.s", "Harflerin kenar çizgisi", "m", 2621, 6331, 14, "s.t:0|s.e:l.t.s|p.c:#ffff00ff", 10120, "San Francisco · Embarcadero"],
+  "hidden-l.i": ["Ek denemeler", "s.t:0|s.e:l.i|p.v:off · San Francisco · Embarcadero · m", "Bu örnekte görüntü değişti.", "m", 2621, 6331, 14, "s.t:0|s.e:l.i|p.v:off", 14333, "San Francisco · Embarcadero"],
+  "hidden-l": ["Ek denemeler", "s.t:0|s.e:l|p.v:off · San Francisco · Embarcadero · m", "Bu örnekte görüntü değişti.", "m", 2621, 6331, 14, "s.t:0|s.e:l|p.v:off", 16936, "San Francisco · Embarcadero"],
+  "hidden-l.t": ["Ek denemeler", "s.t:0|s.e:l.t|p.v:off · San Francisco · Embarcadero · m", "Bu örnekte görüntü değişti.", "m", 2621, 6331, 14, "s.t:0|s.e:l.t|p.v:off", 14811, "San Francisco · Embarcadero"],
+  "style-c-hexff00ff": ["Stil parametreleri", "p.c:#ff00ff", "Altı basamaklı pembe", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.c:#ff00ff", 20483, "San Francisco · Embarcadero"],
+  "style-c-hexffff00ff": ["Stil parametreleri", "p.c:#ffff00ff", "Tam opak pembe. Altı basamaklı örnekle piksel piksel aynı", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.c:#ffff00ff", 20483, "San Francisco · Embarcadero"],
+  "style-g-2": ["Stil parametreleri", "p.g:2", "Gama değişti, su açıldı", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.g:2", 19628, "San Francisco · Embarcadero"],
+  "style-h-hexff0000": ["Stil parametreleri", "p.h:#ff0000", "Renk tonu kırmızıya kaydı", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.h:#ff0000", 20359, "San Francisco · Embarcadero"],
+  "style-il-true": ["Stil parametreleri", "p.il:true", "Açıklık tersine döndü", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.il:true", 19435, "San Francisco · Embarcadero"],
+  "style-l--60": ["Stil parametreleri", "p.l:-60", "Açıklık azaldı, su koyulaştı", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.l:-60", 20065, "San Francisco · Embarcadero"],
+  "style-s--100": ["Stil parametreleri", "p.s:-100", "Doygunluk sıfıra indi, su gri oldu", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.s:-100", 22306, "San Francisco · Embarcadero"],
+  "style-v-off": ["Stil parametreleri", "p.v:off", "Su dolgusu gizlendi", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.v:off", 22635, "San Francisco · Embarcadero"],
+  "style-v-s": ["Ek denemeler", "s.t:6|s.e:g|p.v:s · San Francisco · Embarcadero · m", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.v:s", 0, "San Francisco · Embarcadero"],
+  "style-v-simplified": ["Ek denemeler", "s.t:6|s.e:g|p.v:simplified · San Francisco · Embarcadero · m", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.v:simplified", 0, "San Francisco · Embarcadero"],
+  "simple-s": ["Stil parametreleri", "p.v:s", "Etiketlerde etki görülmedi", "m", 2621, 6331, 14, "s.t:0|s.e:l|p.v:s", 0, "San Francisco · Embarcadero"],
+  "simple-simplified": ["Stil parametreleri", "p.v:simplified", "Etiket görünümü değişti", "m", 2621, 6331, 14, "s.t:0|s.e:l|p.v:simplified", 11179, "San Francisco · Embarcadero"],
+  "alpha-hex00ff00ff": ["Stil parametreleri", "p.c:#00ff00ff", "Tam saydam. Bu örnekte gizlemeyle aynı", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.c:#00ff00ff", 22635, "San Francisco · Embarcadero"],
+  "alpha-hex80ff00ff": ["Stil parametreleri", "p.c:#80ff00ff", "Yarı saydam pembe", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.c:#80ff00ff", 20395, "San Francisco · Embarcadero"],
+  "weight-6": ["Stil parametreleri", "p.w:6", "Yol çizgileri kalınlaştı", "m", 2621, 6331, 14, "s.t:3|s.e:g|p.w:6", 39226, "San Francisco · Embarcadero"],
+  "lyrm-3": ["Katmanlar", "lyrs=m", "Standart haritada yollar boyandı", "m", 2621, 6331, 14, "s.t:3|s.e:g|p.c:#ffff00ff", 22645, "San Francisco · Embarcadero"],
+  "lyrp-3": ["Katmanlar", "lyrs=p", "Arazi üstündeki yollar boyandı", "p", 2621, 6331, 14, "s.t:3|s.e:g|p.c:#ffff00ff", 60816, "San Francisco · Embarcadero"],
+  "lyrr-3": ["Katmanlar", "lyrs=r", "Bu karede hem referans hem sonuç m ile aynı", "r", 2621, 6331, 14, "s.t:3|s.e:g|p.c:#ffff00ff", 22645, "San Francisco · Embarcadero"],
+  "lyrs-3": ["Katmanlar", "lyrs=s", "Saf uydu görüntüsü aynı kaldı", "s", 2621, 6331, 14, "s.t:3|s.e:g|p.c:#ffff00ff", 0, "San Francisco · Embarcadero"],
+  "lyry-3": ["Katmanlar", "lyrs=y", "Uydu görüntüsü üzerindeki yollar boyandı", "y", 2621, 6331, 14, "s.t:3|s.e:g|p.c:#ffff00ff", 61277, "San Francisco · Embarcadero"],
+  "lyrh-3": ["Katmanlar", "lyrs=h", "Saydam katmanda yollar boyandı. İsimler ve simgeler de mevcut", "h", 2621, 6331, 14, "s.t:3|s.e:g|p.c:#ffff00ff", 20670, "San Francisco · Embarcadero"],
+  "addr-21": ["Ek denemeler", "s.t:21|s.e:a · San Francisco · 19th Street · m", "Bu örnekte görüntü değişti.", "m", 167702, 405351, 20, "s.t:21|s.e:a|p.c:#ffff00ff", 754, "San Francisco · 19th Street"],
+  "alps-1313": ["Ek denemeler", "s.t:1313|s.e:a · İsviçre · Grindelwald · p", "Bu örnekte görüntü değişti.", "p", 1069, 723, 11, "s.t:1313|s.e:a|p.c:#ffff00ff", 65528, "İsviçre · Grindelwald"],
+  "alps-1314": ["Ek denemeler", "s.t:1314|s.e:a · İsviçre · Grindelwald · p", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "p", 1069, 723, 11, "s.t:1314|s.e:a|p.c:#ffff00ff", 0, "İsviçre · Grindelwald"],
+  "alps-82": ["Ek denemeler", "s.t:82|s.e:a · İsviçre · Grindelwald · p", "Bu örnekte görüntü değişti.", "p", 1069, 723, 11, "s.t:82|s.e:a|p.c:#ffff00ff", 65531, "İsviçre · Grindelwald"],
+  "alps-83": ["Ek denemeler", "s.t:83|s.e:a · İsviçre · Grindelwald · p", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "p", 1069, 723, 11, "s.t:83|s.e:a|p.c:#ffff00ff", 0, "İsviçre · Grindelwald"],
+  "alps-84": ["Ek denemeler", "s.t:84|s.e:a · İsviçre · Grindelwald · p", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "p", 1069, 723, 11, "s.t:84|s.e:a|p.c:#ffff00ff", 0, "İsviçre · Grindelwald"],
+  "alps-repeat": ["Tekrar kontrolü", "İsviçre · Grindelwald", "İki stilsiz isteğin sonucu ölçüm sırasında aynıydı.", "p", 1069, 723, 11, "", 0, "İsviçre · Grindelwald"],
+  "alpsHide-1313": ["Ek denemeler", "s.t:1313|s.e:g|p.v:off · İsviçre · Grindelwald · p", "Bu örnekte görüntü değişti.", "p", 1069, 723, 11, "s.t:1313|s.e:g|p.v:off", 65464, "İsviçre · Grindelwald"],
+  "alpsHide-1314": ["Ek denemeler", "s.t:1314|s.e:g|p.v:off · İsviçre · Grindelwald · p", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "p", 1069, 723, 11, "s.t:1314|s.e:g|p.v:off", 0, "İsviçre · Grindelwald"],
+  "alpsHide-83": ["Ek denemeler", "s.t:83|s.e:g|p.v:off · İsviçre · Grindelwald · p", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "p", 1069, 723, 11, "s.t:83|s.e:g|p.v:off", 0, "İsviçre · Grindelwald"],
+  "alpsHide-84": ["Ek denemeler", "s.t:84|s.e:g|p.v:off · İsviçre · Grindelwald · p", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "p", 1069, 723, 11, "s.t:84|s.e:g|p.v:off", 0, "İsviçre · Grindelwald"],
+  "alpsMH-1313": ["Ek denemeler", "s.t:1313|s.e:g|p.v:off · İsviçre · Grindelwald · m", "Bu örnekte görüntü değişti.", "m", 1069, 723, 11, "s.t:1313|s.e:g|p.v:off", 62914, "İsviçre · Grindelwald"],
+  "alpsMH-1314": ["Ek denemeler", "s.t:1314|s.e:g|p.v:off · İsviçre · Grindelwald · m", "Bu örnekte görüntü değişti.", "m", 1069, 723, 11, "s.t:1314|s.e:g|p.v:off", 39884, "İsviçre · Grindelwald"],
+  "alpsMH-83": ["Ek denemeler", "s.t:83|s.e:g|p.v:off · İsviçre · Grindelwald · m", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "m", 1069, 723, 11, "s.t:83|s.e:g|p.v:off", 0, "İsviçre · Grindelwald"],
+  "alpsMH-84": ["Ek denemeler", "s.t:84|s.e:g|p.v:off · İsviçre · Grindelwald · m", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "m", 1069, 723, 11, "s.t:84|s.e:g|p.v:off", 0, "İsviçre · Grindelwald"],
+  "block-21": ["Ek denemeler", "s.t:21|s.e:a · San Francisco · Guerrero Street · m", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "m", 41925, 101337, 18, "s.t:21|s.e:a|p.c:#ffff00ff", 0, "San Francisco · Guerrero Street"],
+  "block-repeat": ["Tekrar kontrolü", "San Francisco · Guerrero Street", "İki stilsiz isteğin sonucu ölçüm sırasında aynıydı.", "m", 41925, 101337, 18, "", 0, "San Francisco · Guerrero Street"],
+  "bos-36": ["Ek denemeler", "s.t:36|s.e:a · Boston · Cambridge Street · m", "Bu örnekte görüntü değişti.", "m", 19830, 24239, 16, "s.t:36|s.e:a|p.c:#ffff00ff", 12246, "Boston · Cambridge Street"],
+  "bus-1057": ["Ek denemeler", "s.t:1057|s.e:a · San Francisco · Market Street · m", "Bu örnekte görüntü değişti.", "m", 20970, 50655, 17, "s.t:1057|s.e:a|p.c:#ffff00ff", 10230, "San Francisco · Market Street"],
+  "civic-49": ["Ek denemeler", "s.t:49|s.e:a · San Francisco · US 101 · m", "Bu örnekte görüntü değişti.", "m", 10482, 25330, 16, "s.t:49|s.e:a|p.c:#ffff00ff", 7409, "San Francisco · US 101"],
+  "civic-785": ["Ek denemeler", "s.t:785|s.e:a · San Francisco · US 101 · m", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "m", 10482, 25330, 16, "s.t:785|s.e:a|p.c:#ffff00ff", 0, "San Francisco · US 101"],
+  "dc-37": ["Ek denemeler", "s.t:37|s.e:a · Washington · Kongre Kütüphanesi · m", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "m", 9374, 12536, 15, "s.t:37|s.e:a|p.c:#ffff00ff", 0, "Washington · Kongre Kütüphanesi"],
+  "gov-1297": ["Ek denemeler", "s.t:1297|s.e:a · San Francisco · Civic Center · m", "Bu örnekte görüntü değişti.", "m", 20964, 50660, 17, "s.t:1297|s.e:a|p.c:#ffff00ff", 30654, "San Francisco · Civic Center"],
+  "gov-1298": ["Ek denemeler", "s.t:1298|s.e:a · San Francisco · Civic Center · m", "Bu örnekte görüntü değişti.", "m", 20964, 50660, 17, "s.t:1298|s.e:a|p.c:#ffff00ff", 13311, "San Francisco · Civic Center"],
+  "gov-34": ["Ek denemeler", "s.t:34|s.e:a · San Francisco · Civic Center · m", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "m", 20964, 50660, 17, "s.t:34|s.e:a|p.c:#ffff00ff", 0, "San Francisco · Civic Center"],
+  "hall-2": ["Ek denemeler", "s.t:2|s.e:a · New York · City Hall · m", "Bu örnekte görüntü değişti.", "m", 38591, 49280, 17, "s.t:2|s.e:a|p.c:#ffff00ff", 28071, "New York · City Hall"],
+  "hall-34": ["Ek denemeler", "s.t:34|s.e:a · New York · City Hall · m", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "m", 38591, 49280, 17, "s.t:34|s.e:a|p.c:#ffff00ff", 0, "New York · City Hall"],
+  "istanbul-1057": ["Ek denemeler", "s.t:1057|s.e:a · İstanbul · Karaköy · m", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "m", 38042, 24565, 16, "s.t:1057|s.e:a|p.c:#ffff00ff", 0, "İstanbul · Karaköy"],
+  "istanbul-1058": ["Ek denemeler", "s.t:1058|s.e:a · İstanbul · Karaköy · m", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "m", 38042, 24565, 16, "s.t:1058|s.e:a|p.c:#ffff00ff", 0, "İstanbul · Karaköy"],
+  "istanbul-1059": ["Ek denemeler", "s.t:1059|s.e:a · İstanbul · Karaköy · m", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "m", 38042, 24565, 16, "s.t:1059|s.e:a|p.c:#ffff00ff", 0, "İstanbul · Karaköy"],
+  "istanbul-repeat": ["Tekrar kontrolü", "İstanbul · Karaköy", "İki stilsiz isteğin sonucu ölçüm sırasında aynıydı.", "m", 38042, 24565, 16, "", 0, "İstanbul · Karaköy"],
+  "la-1298": ["Ek denemeler", "s.t:1298|s.e:a · Los Angeles · I-10 ve 110 · m", "Bu örnekte görüntü değişti.", "m", 2809, 6542, 14, "s.t:1298|s.e:a|p.c:#ffff00ff", 49710, "Los Angeles · I-10 ve 110"],
+  "nyc-1057": ["Ek denemeler", "s.t:1057|s.e:a · New York · Grand Central · m", "Bu örnekte görüntü değişti.", "m", 19300, 24630, 16, "s.t:1057|s.e:a|p.c:#ffff00ff", 5457, "New York · Grand Central"],
+  "nyc-66": ["Ek denemeler", "s.t:66|s.e:a · New York · Grand Central · m", "Bu örnekte görüntü değişti.", "m", 19300, 24630, 16, "s.t:66|s.e:a|p.c:#ffff00ff", 5457, "New York · Grand Central"],
+  "port-1058": ["Ek denemeler", "s.t:1058|s.e:a · New York · Port Authority · m", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "m", 19298, 24629, 16, "s.t:1058|s.e:a|p.c:#ffff00ff", 0, "New York · Port Authority"],
+  "port-66": ["Ek denemeler", "s.t:66|s.e:a · New York · Port Authority · m", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "m", 19298, 24629, 16, "s.t:66|s.e:a|p.c:#ffff00ff", 0, "New York · Port Authority"],
+  "sf-19": ["Ek denemeler", "s.t:19|s.e:a · San Francisco · Embarcadero · m", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "m", 2621, 6331, 14, "s.t:19|s.e:a|p.c:#ffff00ff", 0, "San Francisco · Embarcadero"],
+  "sf-4": ["Ek denemeler", "s.t:4|s.e:a · San Francisco · Embarcadero · m", "Bu örnekte görüntü değişti.", "m", 2621, 6331, 14, "s.t:4|s.e:a|p.c:#ffff00ff", 6961, "San Francisco · Embarcadero"],
+  "sf-40": ["Ek denemeler", "s.t:40|s.e:a · San Francisco · Embarcadero · m", "Bu örnekte görüntü değişti.", "m", 2621, 6331, 14, "s.t:40|s.e:a|p.c:#ffff00ff", 5431, "San Francisco · Embarcadero"],
+  "sf-66": ["Ek denemeler", "s.t:66|s.e:a · San Francisco · Embarcadero · m", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "m", 2621, 6331, 14, "s.t:66|s.e:a|p.c:#ffff00ff", 0, "San Francisco · Embarcadero"],
+  "sf-81": ["Ek denemeler", "s.t:81|s.e:a · San Francisco · Embarcadero · m", "Bu örnekte görüntü değişti.", "m", 2621, 6331, 14, "s.t:81|s.e:a|p.c:#ffff00ff", 36676, "San Francisco · Embarcadero"],
+  "sf-82": ["Ek denemeler", "s.t:82|s.e:a · San Francisco · Embarcadero · m", "Bu örnekte görüntü değişti.", "m", 2621, 6331, 14, "s.t:82|s.e:a|p.c:#ffff00ff", 2527, "San Francisco · Embarcadero"],
+  "sf-83": ["Ek denemeler", "s.t:83|s.e:a · San Francisco · Embarcadero · m", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "m", 2621, 6331, 14, "s.t:83|s.e:a|p.c:#ffff00ff", 0, "San Francisco · Embarcadero"],
+  "sf-84": ["Ek denemeler", "s.t:84|s.e:a · San Francisco · Embarcadero · m", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "m", 2621, 6331, 14, "s.t:84|s.e:a|p.c:#ffff00ff", 0, "San Francisco · Embarcadero"],
+  "sf-repeat": ["Tekrar kontrolü", "San Francisco · Embarcadero", "İki stilsiz isteğin sonucu ölçüm sırasında aynıydı.", "m", 2621, 6331, 14, "", 0, "San Francisco · Embarcadero"],
+  "sfo-1058": ["Ek denemeler", "s.t:1058|s.e:a · San Francisco Havalimanı · m", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "m", 1311, 3170, 13, "s.t:1058|s.e:a|p.c:#ffff00ff", 0, "San Francisco Havalimanı"],
+  "sfo-66": ["Ek denemeler", "s.t:66|s.e:a · San Francisco Havalimanı · m", "Bu örnekte görüntü değişti.", "m", 1311, 3170, 13, "s.t:66|s.e:a|p.c:#ffff00ff", 16293, "San Francisco Havalimanı"],
+  "tokyo-1058": ["Ek denemeler", "s.t:1058|s.e:a · Tokyo İstasyonu · m", "Bu örnekte fark görülmedi. Başka konum ve yakınlaştırma düzeylerinde sonuç değişebilir.", "m", 29105, 12903, 15, "s.t:1058|s.e:a|p.c:#ffff00ff", 0, "Tokyo İstasyonu"],
+  "tokyo-66": ["Ek denemeler", "s.t:66|s.e:a · Tokyo İstasyonu · m", "Bu örnekte görüntü değişti.", "m", 29105, 12903, 15, "s.t:66|s.e:a|p.c:#ffff00ff", 8873, "Tokyo İstasyonu"]
+};
+const byId = id => document.getElementById(id);
+const pick = byId('pick');
+const groups = new Map();
+for (const [id,[group,name]] of Object.entries(cases)) {
+  if (!groups.has(group)) {
+    const el = document.createElement('optgroup');
+    el.label = group;
+    groups.set(group, el);
+    pick.append(el);
+  }
+  groups.get(group).append(new Option(name,id));
+}
+
+function tile(label,url) {
+  const figure = document.createElement('figure');
+  const img = new Image(256,256);
+  const caption = document.createElement('figcaption');
+  const link = document.createElement('a');
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = 'Aç ↗';
+  link.setAttribute('aria-label',label+' karoyu yeni sekmede aç');
+  caption.append(label,link);
+  img.alt = label+' harita karosu';
+  img.onerror = () => {
+    if (img.isConnected) byId('notice').textContent = 'Karo yüklenemedi. Bağlantıyı doğrudan açmayı deneyebilirsin.';
+  };
+  figure.append(img,caption);
+  img.src = url;
+  return figure;
+}
+
+function draw() {
+  const hash = location.hash.slice(1);
+  const id = Object.hasOwn(cases,hash) ? hash : 'block-1297';
+  const [group,name,note,layer,x,y,z,style,changed,place] = cases[id];
+  pick.value = id;
+  byId('group').textContent = group+' · '+(pick.selectedIndex+1)+' / '+pick.length;
+  byId('title').textContent = name;
+  byId('note').textContent = note;
+  byId('location').textContent = place+' · '+layer+' · x '+x+' · y '+y+' · z '+z;
+  byId('rule').textContent = style || 'Stilsiz tekrar';
+  byId('count').textContent = changed.toLocaleString('tr-TR')+' piksel değişti';
+  byId('notice').textContent = '';
+  const ref = 'https://mt0.google.com/vt/lyrs='+layer+'&x='+x+'&y='+y+'&z='+z;
+  const result = style ? ref+'&apistyle='+encodeURIComponent(style) : ref;
+  byId('images').replaceChildren(tile('Referans',ref),tile(style ? 'Deney' : 'Tekrar',result));
+}
+
+function move(step) {
+  const index = (pick.selectedIndex+step+pick.length)%pick.length;
+  location.hash = pick.options[index].value;
+}
+byId('prev').onclick = () => move(-1);
+byId('next').onclick = () => move(1);
+pick.onchange = () => move(0);
+window.addEventListener('hashchange',draw);
+draw();
+</script>
+</html>
