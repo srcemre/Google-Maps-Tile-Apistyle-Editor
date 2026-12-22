@@ -1,7 +1,7 @@
 import { MapController } from './core/MapController.js';
 import { EditorController } from './ui/EditorController.js';
 import { presets } from './data/presets.js';
-import { parseStyle, tileUrl } from './core/style.js';
+import { parseStyle, tileUrl, findRule, readRule, parseColor } from './core/style.js';
 
 const byId = id => document.getElementById(id);
 const layer = byId('layer-select');
@@ -33,6 +33,9 @@ function syncPreset() {
     const current = presets.find(p => p.layer === styleLayer && p.rules.join(',') === rules.join(','));
     for (const btn of document.querySelectorAll('.preset-btn')) {
         btn.setAttribute('aria-pressed', String(btn.dataset.preset === current?.id));
+    }
+    for (const palette of document.querySelectorAll('.palette')) {
+        palette.hidden = palette.dataset.owner !== current?.id;
     }
     byId('active-style').textContent = current?.name ?? (rules.length ? 'Custom style' : 'Original map');
     byId('rule-count').textContent = rules.length + (rules.length === 1 ? ' rule' : ' rules');
@@ -106,7 +109,8 @@ for (const preset of presets) {
     const image = new Image();
     image.alt = '';
     image.loading = 'lazy';
-    image.src = tileUrl(preset.layer, preset.rules.join(','), 2621, 6331, 14);
+    const thumbnail = preset.example?.tile ?? [2621, 6331, 14];
+    image.src = tileUrl(preset.layer, preset.rules.join(','), ...thumbnail);
     const label = document.createElement('span');
     const description = document.createElement('small');
     description.textContent = preset.description;
@@ -114,7 +118,39 @@ for (const preset of presets) {
     button.append(image, label);
     button.onclick = () => usePreset(preset);
     const section = ['cyberpunk', 'hologram', 'midnight'].includes(preset.id) ? 'scifi' : 'gaming';
-    byId('preset-list-' + section).append(button);
+    const list = byId('preset-list-' + section);
+    list.append(button);
+    if (preset.example) addExample(preset, button, list);
+}
+
+function addExample(preset, button, list) {
+    button.classList.add('featured');
+    const { city, center, zoom } = preset.example;
+    const explore = document.createElement('button');
+    explore.className = 'explore';
+    explore.textContent = 'Explore ' + city + ' ↗';
+    explore.onclick = () => {
+        map.map.setView(center, zoom, { animate: false });
+        usePreset(preset);
+    };
+
+    const palette = document.createElement('div');
+    palette.className = 'palette';
+    palette.dataset.owner = preset.id;
+    for (const [name, feature, element] of preset.palette) {
+        const index = findRule(preset.rules, feature, element);
+        const { parts } = readRule(preset.rules[index]);
+        const chip = document.createElement('button');
+        chip.style.setProperty('--paint', parseColor(parts['p.c']).css);
+        chip.textContent = name;
+        chip.setAttribute('aria-label', 'Edit ' + name.toLowerCase() + ' color');
+        chip.onclick = () => {
+            selectTab('editor');
+            editor.select(feature, element, index);
+        };
+        palette.append(chip);
+    }
+    list.append(explore, palette);
 }
 
 for (const btn of document.querySelectorAll('[data-copy]')) {
