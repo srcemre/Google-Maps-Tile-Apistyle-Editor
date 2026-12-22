@@ -1,295 +1,208 @@
-// Logic for the Slide-Out Visual Editor Panel
+import { parseColor, editRule, readRule, findRule } from '../core/style.js';
+import { features, elements, customFeature } from '../data/features.js';
+
+const byId = id => document.getElementById(id);
 
 export class EditorController {
-    constructor(elements, callbacks) {
-        this.els = elements;
-        this.callbacks = callbacks; // { onUpdate: fn, getCurrentStyle: fn, onAddRule: fn }
-        this.selectedFeature = null;
-        this.selectedElement = null;
-
-        this.initListeners();
+    constructor(onChange, onTest) {
+        this.onChange = onChange;
+        this.onTest = onTest;
+        this.rules = [];
+        this.catalog = new Map(features.map(feature => [feature.id, feature]));
+        this.form = byId('rule-form');
+        this.feature = byId('feature-select');
+        this.element = byId('element-select');
+        this.test = byId('lab-feature');
+        this.name = byId('feature-rename-input');
+        this.color = byId('styler-color-text');
+        this.picker = byId('styler-color');
+        this.populateFeatures();
+        for (const [id, name] of Object.entries(elements)) this.element.add(new Option(name + ' · ' + id, id));
+        this.feature.value = this.test.value = '1297';
+        this.feature.onchange = this.element.onchange = () => this.load();
+        this.form.onsubmit = event => {
+            event.preventDefault();
+            this.save();
+        };
+        byId('delete-rule').onclick = () => this.change('');
+        this.form.oninput = () => {
+            byId('rule-status').textContent = '';
+            byId('styler-hue').setCustomValidity('');
+            this.preview();
+        };
+        this.picker.oninput = () => {
+            const alpha = parseColor(this.color.value)?.alpha || '';
+            this.color.value = '#' + alpha + this.picker.value.slice(1);
+        };
+        byId('clear-color').onclick = () => {
+            this.color.value = '';
+            this.preview();
+        };
+        this.test.onchange = () => this.previewTest();
+        byId('custom-form').onsubmit = event => {
+            event.preventDefault();
+            const field = byId('custom-feature-id');
+            const feature = customFeature(field.value);
+            if (!feature) return;
+            this.register(feature);
+            this.test.value = feature.id;
+            this.previewTest();
+        };
+        this.name.oninput = () => {
+            const feature = this.catalog.get(this.test.value);
+            if (feature.group !== 'Custom') return;
+            feature.name = this.name.value.trim() || 'Custom ' + feature.id;
+            this.populateFeatures();
+            this.renderRules();
+        };
     }
 
-    initListeners() {
-        // Toggle Panel
-        this.els.toggleBtn.addEventListener('click', () => this.togglePanel());
-        this.els.closeBtn.addEventListener('click', () => this.closePanel());
-
-        // List Interactions
-        this.els.featureList.addEventListener('click', (e) => this.handleFeatureClick(e));
-        this.els.elementList.addEventListener('click', (e) => this.handleElementClick(e));
-
-        // Custom Feature ID Logic
-        this.els.setCustomIdBtn.addEventListener('click', () => this.addCustomFeature());
-        
-        // Feature Rename Logic
-        this.els.featureRenameInput.addEventListener('input', (e) => this.handleRename(e));
-
-        // Styler Syncs
-        this.bindStylerSync(this.els.colorInput, this.els.colorText, this.els.colorPreview);
-        this.bindRangeSync(this.els.satRange, this.els.satVal);
-        this.bindRangeSync(this.els.lightRange, this.els.lightVal);
-
-        // Add Rule
-        this.els.addRuleBtn.addEventListener('click', () => this.applyRule());
-    }
-
-    togglePanel() {
-        const panel = this.els.panel;
-        if(panel.classList.contains('-translate-x-[120%]')) {
-            // Open
-            panel.classList.remove('-translate-x-[120%]', 'md:-translate-x-full');
-            panel.classList.add('translate-x-0');
-            this.highlightActiveRules();
-        } else {
-            this.closePanel();
+    register(feature) {
+        if (!this.catalog.has(feature.id)) {
+            this.catalog.set(feature.id, feature);
+            this.populateFeatures();
         }
     }
 
-    closePanel() {
-        const panel = this.els.panel;
-        panel.classList.add('-translate-x-[120%]', 'md:-translate-x-full');
-        panel.classList.remove('translate-x-0');
-    }
-
-    handleFeatureClick(e) {
-        const item = e.target.closest('.selectable-item');
-        if (!item) return;
-
-        // UI Update
-        this.els.featureList.querySelectorAll('.selectable-item').forEach(el => el.classList.remove('selected'));
-        item.classList.add('selected');
-        
-        // State Update
-        this.selectedFeature = item.getAttribute('data-value');
-
-        // Handle Rename Input Visibility
-        if(item.hasAttribute('data-custom')) {
-            this.els.featureRenameContainer.classList.remove('hidden');
-            const name = item.childNodes[0].textContent.trim();
-            this.els.featureRenameInput.value = name;
-        } else {
-            this.els.featureRenameContainer.classList.add('hidden');
-        }
-
-        // Unlock Next Step
-        this.els.colElement.classList.remove('step-disabled');
-        
-        // Reset Next Steps
-        this.selectedElement = null;
-        this.els.elementList.querySelectorAll('.selectable-item').forEach(el => el.classList.remove('selected'));
-        this.els.colStylers.classList.add('step-disabled');
-        this.els.addRuleBtn.disabled = true;
-
-        this.highlightActiveRules();
-    }
-
-    handleElementClick(e) {
-        const item = e.target.closest('.selectable-item');
-        if (!item) return;
-
-        this.els.elementList.querySelectorAll('.selectable-item').forEach(el => el.classList.remove('selected'));
-        item.classList.add('selected');
-        
-        this.selectedElement = item.getAttribute('data-value');
-
-        this.els.colStylers.classList.remove('step-disabled');
-        this.els.addRuleBtn.disabled = false;
-
-        // Populate Values
-        this.populateStylers();
-    }
-
-    addCustomFeature() {
-        const val = this.els.customIdInput.value.trim();
-        if(!val) return;
-
-        const name = `Custom Feature`;
-        const newItem = document.createElement('div');
-        newItem.className = "selectable-item p-2 pl-3 text-sm cursor-pointer hover:bg-gray-50 border-l-4 border-transparent text-gray-600";
-        newItem.setAttribute('data-value', val);
-        newItem.setAttribute('data-custom', 'true');
-        newItem.innerHTML = `${name} <span class="text-[10px] text-gray-400 font-normal ml-1 pointer-events-none">(${val})</span>`;
-        
-        this.els.customListContainer.appendChild(newItem);
-        newItem.click(); // Auto select
-        this.els.customIdInput.value = '';
-    }
-
-    handleRename(e) {
-        if(!this.selectedFeature) return;
-        const item = this.els.featureList.querySelector(`.selectable-item.selected[data-value="${this.selectedFeature}"]`);
-        if(item && item.hasAttribute('data-custom')) {
-            item.innerHTML = `${e.target.value} <span class="text-[10px] text-gray-400 font-normal ml-1 pointer-events-none">(${this.selectedFeature})</span>`;
-        }
-    }
-
-    populateStylers() {
-        // Reset defaults
-        this.els.stylerVisibility.value = "";
-        this.els.colorText.value = "";
-        this.els.colorInput.value = "#000000";
-        this.els.colorPreview.style.backgroundColor = "transparent";
-        this.els.weightInput.value = "";
-        this.els.satRange.value = 0; this.els.satVal.textContent = "0";
-        this.els.lightRange.value = 0; this.els.lightVal.textContent = "0";
-
-        const currentStyle = this.callbacks.getCurrentStyle();
-        if(!currentStyle) return;
-
-        let rules = currentStyle.endsWith(',') ? currentStyle.slice(0, -1).split(',') : currentStyle.split(',');
-        
-        const targetFeatToken = `s.t:${this.selectedFeature}`;
-        const targetElemToken = `s.e:${this.selectedElement}`;
-
-        // Logic from original code to find matching rule
-        for(let r of rules) {
-            let parts = r.split('|');
-            const hasFeat = parts.some(p => p === targetFeatToken);
-            const hasElem = parts.some(p => p === targetElemToken);
-
-            let matches = false;
-            if(this.selectedElement === 'a') {
-                if(hasFeat && (hasElem || !parts.some(p => p.startsWith('s.e:')))) matches = true;
-            } else {
-                if(hasFeat && hasElem) matches = true;
+    populateFeatures() {
+        for (const select of [this.feature, this.test]) {
+            const selected = select.value;
+            select.replaceChildren();
+            const groups = new Map();
+            for (const { id, name, group } of this.catalog.values()) {
+                if (!groups.has(group)) {
+                    const section = document.createElement('optgroup');
+                    section.label = group;
+                    groups.set(group, section);
+                    select.append(section);
+                }
+                groups.get(group).append(new Option(name + ' · ' + id, id));
             }
+            if (selected) select.value = selected;
+        }
+    }
 
-            if(matches) {
-                this.fillStylerForm(parts);
-                break;
+    setRules(rules) {
+        this.rules = rules;
+        for (const rule of rules) {
+            const id = readRule(rule).feature;
+            if (!this.catalog.has(id)) {
+                const custom = customFeature(id);
+                if (custom && id === custom.id) this.register(custom);
             }
         }
-        this.highlightActiveRules();
+        this.load();
+        this.renderRules();
     }
 
-    fillStylerForm(parts) {
-        parts.forEach(p => {
-            if(p.startsWith('p.v:')) this.els.stylerVisibility.value = p.split(':')[1];
-            if(p.startsWith('p.c:')) {
-                let c = p.split(':')[1];
-                if(c.startsWith('0x')) c = '#' + c.substring(2);
-                this.els.colorText.value = c;
-                if(/^#[0-9A-F]{6}$/i.test(c)) this.els.colorInput.value = c;
-                this.els.colorPreview.style.backgroundColor = c;
+    previewTest() {
+        const feature = this.catalog.get(this.test.value);
+        byId('lab-hint').textContent = (feature.observed ? 'Observed' : 'Experimental') + ' · ' + feature.description;
+        byId('rename').hidden = feature.group !== 'Custom';
+        this.name.value = feature.name;
+        byId('sample').disabled = !feature.sample;
+        byId('lab-link').hidden = !feature.sample;
+        byId('lab-link').href = 'docs/tile-experiments.html#feature-' + feature.id;
+        const rule = 's.t:' + feature.id + '|s.e:a|p.c:#ffff00ff';
+        byId('lab-rule').textContent = rule;
+        this.onTest(feature, rule);
+    }
+
+    select(feature, element = 'a', index) {
+        this.feature.value = feature;
+        this.element.value = element;
+        this.load(index);
+        this.form.closest('.scroll').scrollTop = 0;
+    }
+
+    load(index = findRule(this.rules, this.feature.value, this.element.value)) {
+        this.index = index;
+        const feature = this.catalog.get(this.feature.value);
+        byId('feature-description').textContent = feature.description;
+        byId('feature-status').textContent = feature.observed ? 'Observed' : 'Experimental';
+        byId('feature-link').hidden = !feature.sample;
+        byId('feature-link').href = 'docs/tile-experiments.html#feature-' + feature.id;
+        const { parts } = readRule(this.rules[index]);
+        this.form.reset();
+        for (const field of this.form.querySelectorAll('[name]')) {
+            field.setCustomValidity('');
+            const value = parts[field.name];
+            if (value === undefined) continue;
+            field.value = field.name === 'p.v' && value === 's' ? 'simplified' : value;
+        }
+        byId('advanced').open = ['p.g','p.h','p.il'].some(key => key in parts);
+        byId('add-rule-btn').textContent = index < 0 ? 'Add rule' : 'Update rule';
+        byId('delete-rule').hidden = index < 0;
+        byId('rule-status').textContent = '';
+        this.preview();
+    }
+
+    preview() {
+        this.color.setCustomValidity('');
+        const color = parseColor(this.color.value);
+        if (color) this.picker.value = color.rgb;
+        byId('color-preview-box').style.backgroundColor = color?.css || 'transparent';
+        byId('sat-val').value = byId('styler-saturation').value;
+        byId('light-val').value = byId('styler-lightness').value;
+    }
+
+    save() {
+        const original = this.rules[this.index];
+        const { parts } = readRule(original);
+        const values = Object.fromEntries(new FormData(this.form));
+        for (const key of ['p.c', 'p.h']) {
+            if (!values[key]) continue;
+            const color = parseColor(values[key]);
+            if (!color || (key === 'p.h' && color.alpha)) {
+                const field = this.form.elements.namedItem(key);
+                field.setCustomValidity(key === 'p.h' ? 'Use #RRGGBB.' : 'Use #RRGGBB or #AARRGGBB.');
+                field.reportValidity();
+                return;
             }
-            if(p.startsWith('p.w:')) this.els.weightInput.value = p.split(':')[1];
-            if(p.startsWith('p.s:')) { this.els.satRange.value = p.split(':')[1]; this.els.satVal.textContent = p.split(':')[1]; }
-            if(p.startsWith('p.l:')) { this.els.lightRange.value = p.split(':')[1]; this.els.lightVal.textContent = p.split(':')[1]; }
+            values[key] = color.api;
+        }
+        for (const key of ['p.s', 'p.l']) {
+            if (values[key] === '0' && parts[key] !== '0') values[key] = '';
+        }
+        const next = editRule(original, this.feature.value, this.element.value, values);
+        if (!next) {
+            byId('rule-status').textContent = original ? 'Use Remove to clear this rule.' : 'Choose a style property first.';
+            return;
+        }
+        this.change(next);
+    }
+
+    change(next) {
+        const rules = this.rules.slice();
+        const index = this.index < 0 ? rules.length : this.index;
+        if (next) rules[index] = next;
+        else rules.splice(index, 1);
+        this.onChange(rules);
+        if (next) this.load(index);
+        byId('rule-status').textContent = next ? 'Rule applied.' : 'Rule removed.';
+    }
+
+    renderRules() {
+        const list = byId('rules');
+        list.replaceChildren();
+        byId('rules-heading').textContent = 'Active rules · ' + this.rules.length;
+        this.rules.forEach((rule, index) => {
+            const { feature, element, parts } = readRule(rule);
+            const item = this.catalog.get(feature);
+            const button = document.createElement('button');
+            const label = document.createElement('span');
+            const swatch = document.createElement('i');
+            const color = parseColor(parts['p.c'] || '');
+            if (color) swatch.style.backgroundColor = color.css;
+            else swatch.textContent = parts['p.v'] === 'off' ? '×' : '·';
+            label.textContent = (item?.name ?? feature) + ' · ' + (elements[element] ?? element);
+            button.append(swatch, label);
+            if (item && Object.hasOwn(elements, element)) button.onclick = () => this.select(feature, element, index);
+            else {
+                button.disabled = true;
+                label.textContent += ' (edit in Code)';
+            }
+            list.append(button);
         });
-    }
-
-    applyRule() {
-        if(!this.selectedFeature || !this.selectedElement) return;
-
-        let parts = [`s.t:${this.selectedFeature}`, `s.e:${this.selectedElement}`];
-        
-        const vis = this.els.stylerVisibility.value;
-        if (vis) parts.push(`p.v:${vis}`);
-
-        const col = this.els.colorText.value;
-        if (col) {
-            let c = col.startsWith('#') || col.startsWith('0x') ? col : '#' + col;
-            parts.push(`p.c:${c}`);
-        }
-
-        const w = this.els.weightInput.value;
-        if(w) parts.push(`p.w:${w}`);
-
-        const s = this.els.satRange.value;
-        if(s != 0) parts.push(`p.s:${s}`);
-
-        const l = this.els.lightRange.value;
-        if(l != 0) parts.push(`p.l:${l}`);
-
-        const newRule = parts.join('|');
-        this.callbacks.onAddRule(newRule, this.selectedFeature, this.selectedElement);
-
-        // Visual Feedback
-        const btn = this.els.addRuleBtn;
-        const txt = btn.innerText;
-        btn.innerText = "✓ Updated!";
-        btn.classList.replace('bg-indigo-600', 'bg-green-600');
-        setTimeout(() => {
-            btn.innerText = txt;
-            btn.classList.replace('bg-green-600', 'bg-indigo-600');
-        }, 1000);
-    }
-
-    highlightActiveRules() {
-        const currentStyle = this.callbacks.getCurrentStyle();
-        const rules = currentStyle ? currentStyle.split(',') : [];
-
-        // 1. Features
-        this.els.featureList.querySelectorAll('.selectable-item').forEach(el => {
-            const val = el.getAttribute('data-value');
-            const has = rules.some(r => r.split('|').includes(`s.t:${val}`));
-            has ? el.classList.add('has-rule') : el.classList.remove('has-rule');
-        });
-
-        // 2. Elements
-        if(this.selectedFeature) {
-            this.els.elementList.querySelectorAll('.selectable-item').forEach(el => {
-                const val = el.getAttribute('data-value');
-                const tf = `s.t:${this.selectedFeature}`;
-                const te = `s.e:${val}`;
-                
-                const has = rules.some(r => {
-                    let p = r.split('|');
-                    const mf = p.includes(tf);
-                    const me = p.includes(te);
-                    if(val === 'a') return mf && (me || !p.some(k => k.startsWith('s.e:')));
-                    return mf && me;
-                });
-                has ? el.classList.add('has-rule') : el.classList.remove('has-rule');
-            });
-        }
-        
-        // 3. Input Highlights
-        if(this.selectedFeature && this.selectedElement) {
-            const inputs = [this.els.stylerVisibility, this.els.colorText, this.els.weightInput, this.els.satRange, this.els.lightRange];
-            inputs.forEach(i => i.classList.remove('input-has-value'));
-
-            const tf = `s.t:${this.selectedFeature}`;
-            const te = `s.e:${this.selectedElement}`;
-
-            const rule = rules.find(r => {
-                let p = r.split('|');
-                const mf = p.includes(tf);
-                const me = p.includes(te);
-                if(this.selectedElement === 'a') return mf && (me || !p.some(k => k.startsWith('s.e:')));
-                return mf && me;
-            });
-
-            if(rule) {
-                let p = rule.split('|');
-                if(p.some(k => k.startsWith('p.v:'))) this.els.stylerVisibility.classList.add('input-has-value');
-                if(p.some(k => k.startsWith('p.c:'))) this.els.colorText.classList.add('input-has-value');
-                if(p.some(k => k.startsWith('p.w:'))) this.els.weightInput.classList.add('input-has-value');
-                if(p.some(k => k.startsWith('p.s:'))) this.els.satRange.classList.add('input-has-value');
-                if(p.some(k => k.startsWith('p.l:'))) this.els.lightRange.classList.add('input-has-value');
-            }
-        }
-    }
-
-    bindStylerSync(colorIn, textIn, box) {
-        colorIn.addEventListener('input', e => { 
-            textIn.value = e.target.value; 
-            box.style.backgroundColor = e.target.value; 
-        });
-        
-        textIn.addEventListener('input', e => {
-            let v = e.target.value;
-            if(!v.startsWith('#') && v.length > 0) v = '#' + v;
-            
-            if(/^#[0-9A-F]{6}$/i.test(v)) {
-                colorIn.value = v;
-            }
-            box.style.backgroundColor = v;
-        });
-    }
-
-    bindRangeSync(range, label) {
-        range.addEventListener('input', e => label.textContent = e.target.value);
     }
 }
