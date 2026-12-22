@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Tile Experiments</title>
+<style>
+:root { color-scheme:light dark; --ink:light-dark(#192f35,#ebf4f5); --sub:light-dark(#49626a,#adc3c8); --line:light-dark(#d1dede,#384e54); --accent:light-dark(#005e5e,#88ded5); --soft:light-dark(#ecf4f2,#193334) }
+* { box-sizing:border-box }
+body { margin:0 auto; max-width:1110px; padding:clamp(16px,4vw,50px); color:var(--ink); font:16px/1.5 system-ui,sans-serif; background:light-dark(#fbfcfa,#101e22) }
+header,nav,footer,.rule { display:flex; gap:10px; align-items:center }
+header,footer { justify-content:space-between; flex-wrap:wrap; color:var(--sub); font-size:14px }
+header { padding-bottom:16px; border-bottom:1px solid var(--line) }
+h1 { margin:0; font-size:22px; letter-spacing:-.6px; color:var(--ink) }
+h2 { font-size:clamp(23px,2.3vw,31px); line-height:1.2; margin:8px 0 18px; letter-spacing:-.6px }
+nav { margin:24px 0 30px }
+select,button { font:inherit; border:1px solid var(--line); background:var(--soft); border-radius:9px; color:var(--ink); padding:10px 14px; cursor:pointer; min-height:46px }
+select { min-width:0; flex:1; text-overflow:ellipsis }
+button { font-weight:600; color:var(--accent) }
+button:hover { border-color:var(--accent) }
+main { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,532px); gap:clamp(20px,3vw,45px); align-items:start }
+section { min-width:0 }
+p { margin:0 0 16px }
+a { color:var(--accent); text-underline-offset:4px }
+small,figcaption,#location,footer { font-size:14px; color:var(--sub) }
+#group { text-transform:uppercase; letter-spacing:1.4px; font-weight:650; font-size:12px; color:var(--accent) }
+.rule { background:var(--soft); border-radius:8px; padding:12px; margin-bottom:18px; font-size:14px; overflow-wrap:anywhere; user-select:all }
+#count { font-weight:650; font-variant-numeric:tabular-nums }
+#images { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px }
+figure { margin:0; width:100%; max-width:256px }
+img { display:block; width:100%; aspect-ratio:1; height:auto; background:var(--soft); border-radius:6px }
+figcaption { display:flex; justify-content:space-between; margin-top:8px }
+#credit { margin:14px 0 0; text-align:right; font-size:13px }
+#notice { margin:8px 0 0; font-size:14px }
+footer { border-top:1px solid var(--line); margin-top:30px; padding-top:18px }
+@media(max-width:900px){ body { max-width:600px } main { grid-template-columns:1fr } nav { margin:18px 0 } }
+@media(max-width:480px){ #images { grid-template-columns:1fr; justify-items:center } nav { gap:6px } button,select { padding-inline:10px } }
+details { border-top:1px solid var(--line); margin-top:22px; padding-top:16px }
+summary { cursor:pointer; font-weight:600; color:var(--accent) }
+details p { margin:12px 0 0; max-width:76ch }
+header a { font-weight:600 }
+h1 { font-size:26px; margin-top:4px }
+</style>
+<header><div><a href="../">← Style Explorer</a><h1>Tile Experiments</h1></div><a href="apistyle-olcumler.csv" download>Download results (CSV)</a></header>
+<nav aria-label="Choose an experiment">
+  <button type="button" id="prev" aria-label="Previous experiment">←</button>
+  <select id="pick" aria-label="Experiment"></select>
+  <button type="button" id="next" aria-label="Next experiment">→</button>
+</nav>
+<main>
+  <section aria-live="polite">
+    <div id="group"></div>
+    <h2 id="title"></h2>
+    <p id="note"></p>
+    <p id="location"></p>
+    <code class="rule" id="rule"></code>
+    <div id="count"></div>
+    <small>Measured Dec 22, 2026 · 256 × 256 pixels</small>
+  </section>
+  <section aria-label="Live tiles">
+    <div id="images"></div>
+    <p id="credit">Google Maps</p>
+    <p id="notice" role="status"></p>
+  </section>
+</main>
+<details>
+  <summary>How to read a style rule</summary>
+  <p>Each test changes one rule on the same tile. The feature ID (<code>s.t</code>) picks the map object. The element (<code>s.e</code>) picks a part of it, such as geometry or label text. The properties (<code>p.*</code>) control its appearance.</p>
+  <p>Compare <a href="#block-1297">buildings</a> with <a href="#block-1298">urban ground</a>, or <a href="#alpsM-1313">land cover</a> with <a href="#alpsM-1314">terrain shading</a>. The pink areas show where the color applies.</p>
+  <p>Use <code>#RRGGBB</code> for solid color or <code>#AARRGGBB</code> for opacity. Try <a href="#alpha-hex80ff00ff">half opacity</a> and <a href="#alpha-hex00ff00ff">zero opacity</a>.</p>
+</details>
+<details>
+  <summary>What the measurements mean</summary>
+  <p>We tested 117 different style requests at 23 tile coordinates and repeated four unstyled requests. All four repeats matched. The feature names describe what we observed on these tiles. Google does not publish this numeric mapping in its <a href="https://developers.google.com/maps/documentation/tile/style-reference">JSON style reference</a>.</p>
+  <p>A pixel counts as changed if any decoded RGBA channel differs. Compression and label placement can affect the count. The CSV also counts pixels with a channel difference of at least 32. Zero means we saw no effect at that location, layer and zoom.</p>
+</details>
+<footer>Live Google Maps tiles can change over time. The counts reflect the original tests.<a href="../">Style Explorer ↗</a></footer>
+<script>
+// Group, title, observation, layer, x, y, z, rule, changed pixels, location.
+const cases = {
+  "sf-0": ["General", "All features · 0", "Affects geometry and labels across the map.", "m", 2621, 6331, 14, "s.t:0|s.e:a|p.c:#ffff00ff", 64923, "San Francisco · Embarcadero"],
+  "sf-1": ["Boundaries & names", "Administrative areas · 1", "Administrative names and boundaries at different scales.", "m", 2621, 6331, 14, "s.t:1|s.e:a|p.c:#ffff00ff", 3831, "San Francisco · Embarcadero"],
+  "eu-17": ["Boundaries & names", "Countries · 17", "Country names and borders across western Europe.", "m", 16, 11, 5, "s.t:17|s.e:a|p.c:#ffff00ff", 9447, "Western Europe"],
+  "state-18": ["Boundaries & names", "States & provinces · 18", "State names and dashed boundary lines.", "m", 7, 12, 5, "s.t:18|s.e:a|p.c:#ffff00ff", 8245, "Central United States"],
+  "eu-19": ["Boundaries & names", "Cities & towns · 19", "Locality names and dots such as Lyon and Milan.", "m", 16, 11, 5, "s.t:19|s.e:a|p.c:#ffff00ff", 7832, "Western Europe"],
+  "sf-20": ["Boundaries & names", "Neighborhoods · 20", "Neighborhood names such as Chinatown.", "m", 2621, 6331, 14, "s.t:20|s.e:a|p.c:#ffff00ff", 3831, "San Francisco · Embarcadero"],
+  "homes-21": ["Boundaries & names", "Land parcels · 21", "Some parcel lines and numbers at high zoom.", "m", 83846, 202677, 19, "s.t:21|s.e:a|p.c:#ffff00ff", 266, "San Francisco · Helen Diller"],
+  "sf-5": ["Landscape", "Landscape · 5", "The base land surface, including developed areas.", "m", 2621, 6331, 14, "s.t:5|s.e:a|p.c:#ffff00ff", 36917, "San Francisco · Embarcadero"],
+  "block-81": ["Landscape", "Built environment · 81", "Buildings and the surrounding urban ground together.", "m", 41925, 101337, 18, "s.t:81|s.e:a|p.c:#ffff00ff", 54256, "San Francisco · Guerrero Street"],
+  "block-1297": ["Landscape", "Buildings · 1297", "Building footprints, leaving courtyards and streets clear.", "m", 41925, 101337, 18, "s.t:1297|s.e:a|p.c:#ffff00ff", 34681, "San Francisco · Guerrero Street"],
+  "block-1298": ["Landscape", "Urban ground · 1298", "Visible ground between buildings on Guerrero Street.", "m", 41925, 101337, 18, "s.t:1298|s.e:a|p.c:#ffff00ff", 16588, "San Francisco · Guerrero Street"],
+  "alpsM-82": ["Landscape", "Natural landscape · 82", "Land cover and relief shading together.", "m", 1069, 723, 11, "s.t:82|s.e:a|p.c:#ffff00ff", 63980, "Switzerland · Grindelwald"],
+  "alpsM-1313": ["Landscape", "Land cover · 1313", "Natural surfaces beneath the relief shading.", "m", 1069, 723, 11, "s.t:1313|s.e:a|p.c:#ffff00ff", 63001, "Switzerland · Grindelwald"],
+  "alpsM-1314": ["Landscape", "Terrain shading · 1314", "Slope shading near Grindelwald. Visible on Standard, unchanged on Terrain in this sample.", "m", 1069, 723, 11, "s.t:1314|s.e:a|p.c:#ffff00ff", 42283, "Switzerland · Grindelwald"],
+  "alpsM-83": ["Experimental", "Unknown 83 · 83", "No change in the Alps. Try 1313 for land cover.", "m", 1069, 723, 11, "s.t:83|s.e:a|p.c:#ffff00ff", 0, "Switzerland · Grindelwald"],
+  "alpsM-84": ["Experimental", "Unknown 84 · 84", "No change in the Alps. Try 1314 for relief.", "m", 1069, 723, 11, "s.t:84|s.e:a|p.c:#ffff00ff", 0, "Switzerland · Grindelwald"],
+  "sf-2": ["Places", "All points of interest · 2", "Landmarks, businesses, parks and other places.", "m", 2621, 6331, 14, "s.t:2|s.e:a|p.c:#ffff00ff", 11281, "San Francisco · Embarcadero"],
+  "stadium-33": ["Places", "Businesses · 33", "Shops and restaurants near Oracle Park.", "m", 10487, 25330, 16, "s.t:33|s.e:a|p.c:#ffff00ff", 2671, "San Francisco · Oracle Park"],
+  "dc-34": ["Places", "Government · 34", "Public institutions such as the Library of Congress.", "m", 9374, 12536, 15, "s.t:34|s.e:a|p.c:#ffff00ff", 6021, "Washington · Library of Congress"],
+  "school-35": ["Places", "Education · 35", "School and university grounds, including Harvard.", "m", 19821, 24236, 16, "s.t:35|s.e:a|p.c:#ffff00ff", 26301, "Cambridge · Harvard"],
+  "med-36": ["Places", "Medical · 36", "Hospital grounds and markers in Boston.", "m", 19830, 24238, 16, "s.t:36|s.e:a|p.c:#ffff00ff", 14258, "Boston · Hospital district"],
+  "sf-37": ["Places", "Attractions · 37", "Visitor attractions such as the Exploratorium.", "m", 2621, 6331, 14, "s.t:37|s.e:a|p.c:#ffff00ff", 3391, "San Francisco · Embarcadero"],
+  "mosque-38": ["Places", "Places of worship · 38", "Religious sites such as Süleymaniye Mosque.", "m", 38040, 24567, 16, "s.t:38|s.e:a|p.c:#ffff00ff", 5816, "Istanbul · Süleymaniye"],
+  "stadium-39": ["Places", "Sports facilities · 39", "Stadiums such as Oracle Park.", "m", 10487, 25330, 16, "s.t:39|s.e:a|p.c:#ffff00ff", 4654, "San Francisco · Oracle Park"],
+  "stadium-40": ["Places", "Parks · 40", "Public parks such as China Basin Park.", "m", 10487, 25330, 16, "s.t:40|s.e:a|p.c:#ffff00ff", 5343, "San Francisco · Oracle Park"],
+  "sf-3": ["Roads", "All roads · 3", "Streets, main roads and highways.", "m", 2621, 6331, 14, "s.t:3|s.e:a|p.c:#ffff00ff", 23522, "San Francisco · Embarcadero"],
+  "la-49": ["Roads", "Highways · 49", "Highways and some connecting ramps.", "m", 2809, 6542, 14, "s.t:49|s.e:a|p.c:#ffff00ff", 8166, "Los Angeles · I-10 and 110"],
+  "la-785": ["Roads", "Controlled access · 785", "The main freeway through the Los Angeles interchange.", "m", 2809, 6542, 14, "s.t:785|s.e:a|p.c:#ffff00ff", 7990, "Los Angeles · I-10 and 110"],
+  "sf-50": ["Roads", "Arterial roads · 50", "Main roads such as the Embarcadero.", "m", 2621, 6331, 14, "s.t:50|s.e:a|p.c:#ffff00ff", 18852, "San Francisco · Embarcadero"],
+  "sf-51": ["Roads", "Local streets · 51", "Smaller streets between the main routes.", "m", 2621, 6331, 14, "s.t:51|s.e:a|p.c:#ffff00ff", 11011, "San Francisco · Embarcadero"],
+  "istanbul-4": ["Transit", "All transit · 4", "Transit routes and stations together.", "m", 38042, 24565, 16, "s.t:4|s.e:a|p.c:#ffff00ff", 5856, "Istanbul · Karaköy"],
+  "sf-65": ["Transit", "Transit lines · 65", "Route lines, including dashed ferry crossings.", "m", 2621, 6331, 14, "s.t:65|s.e:a|p.c:#ffff00ff", 6961, "San Francisco · Embarcadero"],
+  "istanbul-66": ["Transit", "Stations & stops · 66", "Stations, stops, terminals and piers.", "m", 38042, 24565, 16, "s.t:66|s.e:a|p.c:#ffff00ff", 3656, "Istanbul · Karaköy"],
+  "tokyo-1057": ["Transit", "Rail stations · 1057", "Train and subway stations in Tokyo. Some local stops may use a different ID.", "m", 29105, 12903, 15, "s.t:1057|s.e:a|p.c:#ffff00ff", 8873, "Tokyo Station"],
+  "bus-1058": ["Transit", "Bus stops · 1058", "Bus stop markers along Market Street.", "m", 20970, 50655, 17, "s.t:1058|s.e:a|p.c:#ffff00ff", 3413, "San Francisco · Market Street"],
+  "sfo-1059": ["Transit", "Airports · 1059", "Airport grounds and icons at SFO.", "m", 1311, 3170, 13, "s.t:1059|s.e:a|p.c:#ffff00ff", 16293, "San Francisco International Airport"],
+  "istanbul-1060": ["Transit", "Ferry terminals · 1060", "The ferry icon on the Karaköy waterfront.", "m", 38042, 24565, 16, "s.t:1060|s.e:a|p.c:#ffff00ff", 1229, "Istanbul · Karaköy"],
+  "istanbul-1061": ["Experimental", "Unknown 1061 · 1061", "No change at Karaköy. Try another location or zoom.", "m", 38042, 24565, 16, "s.t:1061|s.e:a|p.c:#ffff00ff", 0, "Istanbul · Karaköy"],
+  "istanbul-1062": ["Experimental", "Unknown 1062 · 1062", "No change at Karaköy. Try another location or zoom.", "m", 38042, 24565, 16, "s.t:1062|s.e:a|p.c:#ffff00ff", 0, "Istanbul · Karaköy"],
+  "sf-6": ["General", "Water · 6", "Water surfaces around the Embarcadero piers.", "m", 2621, 6331, 14, "s.t:6|s.e:a|p.c:#ffff00ff", 20483, "San Francisco · Embarcadero"],
+  "element-g.f": ["Elements", "Color geometry fill · g.f", "Look for the magenta highlights on geometry fill across all features.", "m", 2621, 6331, 14, "s.t:0|s.e:g.f|p.c:#ffff00ff", 63508, "San Francisco · Embarcadero"],
+  "element-g": ["Elements", "Color geometry · g", "Look for the magenta highlights on geometry across all features.", "m", 2621, 6331, 14, "s.t:0|s.e:g|p.c:#ffff00ff", 63549, "San Francisco · Embarcadero"],
+  "element-g.s": ["Elements", "Color geometry stroke · g.s", "Look for the magenta highlights on geometry stroke across all features.", "m", 2621, 6331, 14, "s.t:0|s.e:g.s|p.c:#ffff00ff", 12584, "San Francisco · Embarcadero"],
+  "element-l.i": ["Elements", "Color icons · l.i", "Look for the magenta highlights on icons across all features.", "m", 2621, 6331, 14, "s.t:0|s.e:l.i|p.c:#ffff00ff", 3207, "San Francisco · Embarcadero"],
+  "element-l": ["Elements", "Color labels · l", "Look for the magenta highlights on labels across all features.", "m", 2621, 6331, 14, "s.t:0|s.e:l|p.c:#ffff00ff", 11948, "San Francisco · Embarcadero"],
+  "element-l.t.f": ["Elements", "Color text fill · l.t.f", "Look for the magenta highlights on text fill across all features.", "m", 2621, 6331, 14, "s.t:0|s.e:l.t.f|p.c:#ffff00ff", 4961, "San Francisco · Embarcadero"],
+  "element-l.t": ["Elements", "Color text · l.t", "Look for the magenta highlights on text across all features.", "m", 2621, 6331, 14, "s.t:0|s.e:l.t|p.c:#ffff00ff", 10266, "San Francisco · Embarcadero"],
+  "element-l.t.s": ["Elements", "Color text stroke · l.t.s", "Look for the magenta highlights on text stroke across all features.", "m", 2621, 6331, 14, "s.t:0|s.e:l.t.s|p.c:#ffff00ff", 10120, "San Francisco · Embarcadero"],
+  "hidden-l.i": ["Elements", "Hide icons · l.i", "Hiding icons can also shift the remaining labels.", "m", 2621, 6331, 14, "s.t:0|s.e:l.i|p.v:off", 14333, "San Francisco · Embarcadero"],
+  "hidden-l": ["Elements", "Hide labels · l", "Hiding labels can also shift the remaining labels.", "m", 2621, 6331, 14, "s.t:0|s.e:l|p.v:off", 16936, "San Francisco · Embarcadero"],
+  "hidden-l.t": ["Elements", "Hide text · l.t", "Hiding text can also shift the remaining labels.", "m", 2621, 6331, 14, "s.t:0|s.e:l.t|p.v:off", 14811, "San Francisco · Embarcadero"],
+  "style-c-hexff00ff": ["Styling properties", "RGB color · p.c:#ff00ff", "Six hex digits give the water an opaque magenta fill.", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.c:#ff00ff", 20483, "San Francisco · Embarcadero"],
+  "style-c-hexffff00ff": ["Styling properties", "Opaque color · p.c:#ffff00ff", "The leading FF sets full opacity. The result matched the six-digit color exactly.", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.c:#ffff00ff", 20483, "San Francisco · Embarcadero"],
+  "style-g-2": ["Styling properties", "Gamma · p.g:2", "A gamma of 2 brightened the water.", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.g:2", 19628, "San Francisco · Embarcadero"],
+  "style-h-hexff0000": ["Styling properties", "Hue · p.h:#ff0000", "The water shifted toward red while retaining its light tone.", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.h:#ff0000", 20359, "San Francisco · Embarcadero"],
+  "style-il-true": ["Styling properties", "Invert lightness · p.il:true", "The pale water turned dark teal.", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.il:true", 19435, "San Francisco · Embarcadero"],
+  "style-l--60": ["Styling properties", "Lightness · p.l:-60", "Lowering lightness darkened the water.", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.l:-60", 20065, "San Francisco · Embarcadero"],
+  "style-s--100": ["Styling properties", "Saturation · p.s:-100", "Removing saturation turned the water gray.", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.s:-100", 22306, "San Francisco · Embarcadero"],
+  "style-v-off": ["Styling properties", "Hide water · p.v:off", "The water fill disappeared. The ferry routes stayed visible.", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.v:off", 22635, "San Francisco · Embarcadero"],
+  "style-v-s": ["More locations and layers", "Water · San Francisco · Embarcadero · m · s", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.v:s", 0, "San Francisco · Embarcadero"],
+  "style-v-simplified": ["More locations and layers", "Water · San Francisco · Embarcadero · m · simplified", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.v:simplified", 0, "San Francisco · Embarcadero"],
+  "simple-s": ["Styling properties", "Short visibility code · p.v:s", "The short value s left these labels unchanged.", "m", 2621, 6331, 14, "s.t:0|s.e:l|p.v:s", 0, "San Francisco · Embarcadero"],
+  "simple-simplified": ["Styling properties", "Simplified labels · p.v:simplified", "The full value simplified changed the labels. Compare it with the short value s.", "m", 2621, 6331, 14, "s.t:0|s.e:l|p.v:simplified", 11179, "San Francisco · Embarcadero"],
+  "alpha-hex00ff00ff": ["Styling properties", "Transparent color · p.c:#00ff00ff", "Zero opacity produced the same pixels as hiding the water geometry.", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.c:#00ff00ff", 22635, "San Francisco · Embarcadero"],
+  "alpha-hex80ff00ff": ["Styling properties", "Translucent color · p.c:#80ff00ff", "A leading 80 makes the magenta fill about half opaque.", "m", 2621, 6331, 14, "s.t:6|s.e:g|p.c:#80ff00ff", 20395, "San Francisco · Embarcadero"],
+  "weight-6": ["Styling properties", "Line weight · p.w:6", "A weight of 6 widened the roads and obscured some smaller features.", "m", 2621, 6331, 14, "s.t:3|s.e:g|p.w:6", 39226, "San Francisco · Embarcadero"],
+  "lyrm-3": ["Base layers", "Standard · lyrs=m", "Roads turned magenta.", "m", 2621, 6331, 14, "s.t:3|s.e:g|p.c:#ffff00ff", 22645, "San Francisco · Embarcadero"],
+  "lyrp-3": ["Base layers", "Terrain · lyrs=p", "Roads changed above the terrain shading.", "p", 2621, 6331, 14, "s.t:3|s.e:g|p.c:#ffff00ff", 60816, "San Francisco · Embarcadero"],
+  "lyrr-3": ["Base layers", "Roadmap · lyrs=r", "Both images matched the Standard layer in this sample.", "r", 2621, 6331, 14, "s.t:3|s.e:g|p.c:#ffff00ff", 22645, "San Francisco · Embarcadero"],
+  "lyrs-3": ["Base layers", "Satellite · lyrs=s", "The road color rule had no effect on the imagery.", "s", 2621, 6331, 14, "s.t:3|s.e:g|p.c:#ffff00ff", 0, "San Francisco · Embarcadero"],
+  "lyry-3": ["Base layers", "Hybrid · lyrs=y", "The roads changed over the satellite image.", "y", 2621, 6331, 14, "s.t:3|s.e:g|p.c:#ffff00ff", 61277, "San Francisco · Embarcadero"],
+  "lyrh-3": ["Base layers", "Road overlay · lyrs=h", "Roads changed on a transparent layer that also carries labels and icons.", "h", 2621, 6331, 14, "s.t:3|s.e:g|p.c:#ffff00ff", 20670, "San Francisco · Embarcadero"],
+  "addr-21": ["More locations and layers", "Land parcels · San Francisco · 19th Street · m", "This rule changed the sample. Compare both tiles to see which details responded.", "m", 167702, 405351, 20, "s.t:21|s.e:a|p.c:#ffff00ff", 754, "San Francisco · 19th Street"],
+  "alps-1313": ["More locations and layers", "Land cover · Switzerland · Grindelwald · p", "This rule changed the sample. Compare both tiles to see which details responded.", "p", 1069, 723, 11, "s.t:1313|s.e:a|p.c:#ffff00ff", 65528, "Switzerland · Grindelwald"],
+  "alps-1314": ["More locations and layers", "Terrain shading · Switzerland · Grindelwald · p", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "p", 1069, 723, 11, "s.t:1314|s.e:a|p.c:#ffff00ff", 0, "Switzerland · Grindelwald"],
+  "alps-82": ["More locations and layers", "Natural landscape · Switzerland · Grindelwald · p", "This rule changed the sample. Compare both tiles to see which details responded.", "p", 1069, 723, 11, "s.t:82|s.e:a|p.c:#ffff00ff", 65531, "Switzerland · Grindelwald"],
+  "alps-83": ["More locations and layers", "Unknown 83 · Switzerland · Grindelwald · p", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "p", 1069, 723, 11, "s.t:83|s.e:a|p.c:#ffff00ff", 0, "Switzerland · Grindelwald"],
+  "alps-84": ["More locations and layers", "Unknown 84 · Switzerland · Grindelwald · p", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "p", 1069, 723, 11, "s.t:84|s.e:a|p.c:#ffff00ff", 0, "Switzerland · Grindelwald"],
+  "alps-repeat": ["Repeat checks", "Switzerland · Grindelwald", "Two requests for this unstyled tile returned identical pixels.", "p", 1069, 723, 11, "", 0, "Switzerland · Grindelwald"],
+  "alpsHide-1313": ["More locations and layers", "Land cover · Switzerland · Grindelwald · p · off", "This rule changed the sample. Compare both tiles to see which details responded.", "p", 1069, 723, 11, "s.t:1313|s.e:g|p.v:off", 65464, "Switzerland · Grindelwald"],
+  "alpsHide-1314": ["More locations and layers", "Terrain shading · Switzerland · Grindelwald · p · off", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "p", 1069, 723, 11, "s.t:1314|s.e:g|p.v:off", 0, "Switzerland · Grindelwald"],
+  "alpsHide-83": ["More locations and layers", "Unknown 83 · Switzerland · Grindelwald · p · off", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "p", 1069, 723, 11, "s.t:83|s.e:g|p.v:off", 0, "Switzerland · Grindelwald"],
+  "alpsHide-84": ["More locations and layers", "Unknown 84 · Switzerland · Grindelwald · p · off", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "p", 1069, 723, 11, "s.t:84|s.e:g|p.v:off", 0, "Switzerland · Grindelwald"],
+  "alpsMH-1313": ["More locations and layers", "Land cover · Switzerland · Grindelwald · m · off", "This rule changed the sample. Compare both tiles to see which details responded.", "m", 1069, 723, 11, "s.t:1313|s.e:g|p.v:off", 62914, "Switzerland · Grindelwald"],
+  "alpsMH-1314": ["More locations and layers", "Terrain shading · Switzerland · Grindelwald · m · off", "This rule changed the sample. Compare both tiles to see which details responded.", "m", 1069, 723, 11, "s.t:1314|s.e:g|p.v:off", 39884, "Switzerland · Grindelwald"],
+  "alpsMH-83": ["More locations and layers", "Unknown 83 · Switzerland · Grindelwald · m · off", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "m", 1069, 723, 11, "s.t:83|s.e:g|p.v:off", 0, "Switzerland · Grindelwald"],
+  "alpsMH-84": ["More locations and layers", "Unknown 84 · Switzerland · Grindelwald · m · off", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "m", 1069, 723, 11, "s.t:84|s.e:g|p.v:off", 0, "Switzerland · Grindelwald"],
+  "block-21": ["More locations and layers", "Land parcels · San Francisco · Guerrero Street · m", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "m", 41925, 101337, 18, "s.t:21|s.e:a|p.c:#ffff00ff", 0, "San Francisco · Guerrero Street"],
+  "block-repeat": ["Repeat checks", "San Francisco · Guerrero Street", "Two requests for this unstyled tile returned identical pixels.", "m", 41925, 101337, 18, "", 0, "San Francisco · Guerrero Street"],
+  "bos-36": ["More locations and layers", "Medical · Boston · Cambridge Street · m", "This rule changed the sample. Compare both tiles to see which details responded.", "m", 19830, 24239, 16, "s.t:36|s.e:a|p.c:#ffff00ff", 12246, "Boston · Cambridge Street"],
+  "bus-1057": ["More locations and layers", "Rail stations · San Francisco · Market Street · m", "This rule changed the sample. Compare both tiles to see which details responded.", "m", 20970, 50655, 17, "s.t:1057|s.e:a|p.c:#ffff00ff", 10230, "San Francisco · Market Street"],
+  "civic-49": ["More locations and layers", "Highways · San Francisco · US 101 · m", "This rule changed the sample. Compare both tiles to see which details responded.", "m", 10482, 25330, 16, "s.t:49|s.e:a|p.c:#ffff00ff", 7409, "San Francisco · US 101"],
+  "civic-785": ["More locations and layers", "Controlled access · San Francisco · US 101 · m", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "m", 10482, 25330, 16, "s.t:785|s.e:a|p.c:#ffff00ff", 0, "San Francisco · US 101"],
+  "dc-37": ["More locations and layers", "Attractions · Washington · Library of Congress · m", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "m", 9374, 12536, 15, "s.t:37|s.e:a|p.c:#ffff00ff", 0, "Washington · Library of Congress"],
+  "gov-1297": ["More locations and layers", "Buildings · San Francisco · Civic Center · m", "This rule changed the sample. Compare both tiles to see which details responded.", "m", 20964, 50660, 17, "s.t:1297|s.e:a|p.c:#ffff00ff", 30654, "San Francisco · Civic Center"],
+  "gov-1298": ["More locations and layers", "Urban ground · San Francisco · Civic Center · m", "This rule changed the sample. Compare both tiles to see which details responded.", "m", 20964, 50660, 17, "s.t:1298|s.e:a|p.c:#ffff00ff", 13311, "San Francisco · Civic Center"],
+  "gov-34": ["More locations and layers", "Government · San Francisco · Civic Center · m", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "m", 20964, 50660, 17, "s.t:34|s.e:a|p.c:#ffff00ff", 0, "San Francisco · Civic Center"],
+  "hall-2": ["More locations and layers", "All points of interest · New York · City Hall · m", "This rule changed the sample. Compare both tiles to see which details responded.", "m", 38591, 49280, 17, "s.t:2|s.e:a|p.c:#ffff00ff", 28071, "New York · City Hall"],
+  "hall-34": ["More locations and layers", "Government · New York · City Hall · m", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "m", 38591, 49280, 17, "s.t:34|s.e:a|p.c:#ffff00ff", 0, "New York · City Hall"],
+  "istanbul-1057": ["More locations and layers", "Rail stations · Istanbul · Karaköy · m", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "m", 38042, 24565, 16, "s.t:1057|s.e:a|p.c:#ffff00ff", 0, "Istanbul · Karaköy"],
+  "istanbul-1058": ["More locations and layers", "Bus stops · Istanbul · Karaköy · m", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "m", 38042, 24565, 16, "s.t:1058|s.e:a|p.c:#ffff00ff", 0, "Istanbul · Karaköy"],
+  "istanbul-1059": ["More locations and layers", "Airports · Istanbul · Karaköy · m", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "m", 38042, 24565, 16, "s.t:1059|s.e:a|p.c:#ffff00ff", 0, "Istanbul · Karaköy"],
+  "istanbul-repeat": ["Repeat checks", "Istanbul · Karaköy", "Two requests for this unstyled tile returned identical pixels.", "m", 38042, 24565, 16, "", 0, "Istanbul · Karaköy"],
+  "la-1298": ["More locations and layers", "Urban ground · Los Angeles · I-10 and 110 · m", "This rule changed the sample. Compare both tiles to see which details responded.", "m", 2809, 6542, 14, "s.t:1298|s.e:a|p.c:#ffff00ff", 49710, "Los Angeles · I-10 and 110"],
+  "nyc-1057": ["More locations and layers", "Rail stations · New York · Grand Central · m", "This rule changed the sample. Compare both tiles to see which details responded.", "m", 19300, 24630, 16, "s.t:1057|s.e:a|p.c:#ffff00ff", 5457, "New York · Grand Central"],
+  "nyc-66": ["More locations and layers", "Stations & stops · New York · Grand Central · m", "This rule changed the sample. Compare both tiles to see which details responded.", "m", 19300, 24630, 16, "s.t:66|s.e:a|p.c:#ffff00ff", 5457, "New York · Grand Central"],
+  "port-1058": ["More locations and layers", "Bus stops · New York · Port Authority · m", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "m", 19298, 24629, 16, "s.t:1058|s.e:a|p.c:#ffff00ff", 0, "New York · Port Authority"],
+  "port-66": ["More locations and layers", "Stations & stops · New York · Port Authority · m", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "m", 19298, 24629, 16, "s.t:66|s.e:a|p.c:#ffff00ff", 0, "New York · Port Authority"],
+  "sf-19": ["More locations and layers", "Cities & towns · San Francisco · Embarcadero · m", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "m", 2621, 6331, 14, "s.t:19|s.e:a|p.c:#ffff00ff", 0, "San Francisco · Embarcadero"],
+  "sf-4": ["More locations and layers", "All transit · San Francisco · Embarcadero · m", "This rule changed the sample. Compare both tiles to see which details responded.", "m", 2621, 6331, 14, "s.t:4|s.e:a|p.c:#ffff00ff", 6961, "San Francisco · Embarcadero"],
+  "sf-40": ["More locations and layers", "Parks · San Francisco · Embarcadero · m", "This rule changed the sample. Compare both tiles to see which details responded.", "m", 2621, 6331, 14, "s.t:40|s.e:a|p.c:#ffff00ff", 5431, "San Francisco · Embarcadero"],
+  "sf-66": ["More locations and layers", "Stations & stops · San Francisco · Embarcadero · m", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "m", 2621, 6331, 14, "s.t:66|s.e:a|p.c:#ffff00ff", 0, "San Francisco · Embarcadero"],
+  "sf-81": ["More locations and layers", "Built environment · San Francisco · Embarcadero · m", "This rule changed the sample. Compare both tiles to see which details responded.", "m", 2621, 6331, 14, "s.t:81|s.e:a|p.c:#ffff00ff", 36676, "San Francisco · Embarcadero"],
+  "sf-82": ["More locations and layers", "Natural landscape · San Francisco · Embarcadero · m", "This rule changed the sample. Compare both tiles to see which details responded.", "m", 2621, 6331, 14, "s.t:82|s.e:a|p.c:#ffff00ff", 2527, "San Francisco · Embarcadero"],
+  "sf-83": ["More locations and layers", "Unknown 83 · San Francisco · Embarcadero · m", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "m", 2621, 6331, 14, "s.t:83|s.e:a|p.c:#ffff00ff", 0, "San Francisco · Embarcadero"],
+  "sf-84": ["More locations and layers", "Unknown 84 · San Francisco · Embarcadero · m", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "m", 2621, 6331, 14, "s.t:84|s.e:a|p.c:#ffff00ff", 0, "San Francisco · Embarcadero"],
+  "sf-repeat": ["Repeat checks", "San Francisco · Embarcadero", "Two requests for this unstyled tile returned identical pixels.", "m", 2621, 6331, 14, "", 0, "San Francisco · Embarcadero"],
+  "sfo-1058": ["More locations and layers", "Bus stops · San Francisco International Airport · m", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "m", 1311, 3170, 13, "s.t:1058|s.e:a|p.c:#ffff00ff", 0, "San Francisco International Airport"],
+  "sfo-66": ["More locations and layers", "Stations & stops · San Francisco International Airport · m", "This rule changed the sample. Compare both tiles to see which details responded.", "m", 1311, 3170, 13, "s.t:66|s.e:a|p.c:#ffff00ff", 16293, "San Francisco International Airport"],
+  "tokyo-1058": ["More locations and layers", "Bus stops · Tokyo Station · m", "No difference here. The feature may be absent, hidden at this zoom or unaffected by the rule.", "m", 29105, 12903, 15, "s.t:1058|s.e:a|p.c:#ffff00ff", 0, "Tokyo Station"],
+  "tokyo-66": ["More locations and layers", "Stations & stops · Tokyo Station · m", "This rule changed the sample. Compare both tiles to see which details responded.", "m", 29105, 12903, 15, "s.t:66|s.e:a|p.c:#ffff00ff", 8873, "Tokyo Station"]
+};
+const byId = id => document.getElementById(id);
+const pick = byId('pick');
+const groups = new Map();
+for (const [id,[group,name]] of Object.entries(cases)) {
+  if (!groups.has(group)) {
+    const el = document.createElement('optgroup');
+    el.label = group;
+    groups.set(group, el);
+    pick.append(el);
+  }
+  groups.get(group).append(new Option(name,id));
+}
+
+function tile(label,url) {
+  const figure = document.createElement('figure');
+  const img = new Image(256,256);
+  const caption = document.createElement('figcaption');
+  const link = document.createElement('a');
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = 'Open ↗';
+  link.setAttribute('aria-label',label+' tile in a new tab');
+  caption.append(label,link);
+  img.alt = label+' map tile';
+  img.onerror = () => {
+    if (img.isConnected) byId('notice').textContent = 'Tile unavailable. Try the link below the image.';
+  };
+  figure.append(img,caption);
+  img.src = url;
+  return figure;
+}
+
+function draw() {
+  const hash = location.hash.slice(1);
+  // The editor links by feature ID, while saved experiments use stable case names.
+  const feature = hash.match(/^feature-(\d+)$/);
+  const sample = feature && Object.keys(cases).find(key => cases[key][7] === 's.t:' + feature[1] + '|s.e:a|p.c:#ffff00ff');
+  const id = Object.hasOwn(cases,hash) ? hash : sample || 'block-1297';
+  const [group,name,note,layer,x,y,z,style,changed,place] = cases[id];
+  pick.value = id;
+  byId('group').textContent = group+' · '+(pick.selectedIndex+1)+' / '+pick.length;
+  byId('title').textContent = name;
+  byId('note').textContent = note;
+  byId('location').textContent = place+' · '+layer+' · x '+x+' · y '+y+' · z '+z;
+  byId('rule').textContent = style || 'Unstyled repeat';
+  byId('count').textContent = changed.toLocaleString('en-US')+' of 65,536 pixels changed';
+  byId('notice').textContent = '';
+  const ref = 'https://mt0.google.com/vt/lyrs='+layer+'&x='+x+'&y='+y+'&z='+z;
+  const result = style ? ref+'&apistyle='+encodeURIComponent(style) : ref;
+  byId('images').replaceChildren(tile('Original',ref),tile(style ? 'Styled' : 'Repeat',result));
+}
+
+function move(step) {
+  const index = (pick.selectedIndex+step+pick.length)%pick.length;
+  location.hash = pick.options[index].value;
+}
+byId('prev').onclick = () => move(-1);
+byId('next').onclick = () => move(1);
+pick.onchange = () => move(0);
+window.addEventListener('hashchange',draw);
+draw();
+</script>
+</html>
